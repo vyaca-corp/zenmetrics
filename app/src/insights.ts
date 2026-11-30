@@ -51,7 +51,11 @@ export class InsightsCard {
   /** One suggestion at a time, with "1 of 2 ›" when there are more. */
   private showTip() {
     const t = this.tipList[this.tipAt];
-    clear(this.tips, t ? this.tip(t) : null);
+    clear(this.tips, t ? this.tip(t) : h("div", { class: "tip-empty" },
+      h("span", { class: "tip-icon quiet" }, icon("bulb")),
+      h("div", { class: "tip-body" },
+        h("div", { class: "body-strong" }, "No suggestions right now"),
+        h("div", { class: "sub" }, "When a pattern shows up — a break you keep skipping, or long stretches without one — you'll see a suggestion here."))));
   }
 
   private tip(t: Tip) {

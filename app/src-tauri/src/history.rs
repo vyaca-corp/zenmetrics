@@ -96,6 +96,27 @@ pub fn snapshot(sched: &Scheduler, cfg: &Config, day: NaiveDate) -> DayOutcomes 
         .collect()
 }
 
+/// A planned break marked missed (the app wasn't running, or Auto was off) that
+/// TeamLogger's timeline shows as a break after all — taken by an earlier run of
+/// the app or by hand — counts as taken.
+pub fn reconcile_with_timeline(sched: &mut Scheduler, cfg: &Config, log: &crate::activity::ActivityLog, day: NaiveDate) {
+    let segs = log.load(day);
+    for (s, e) in todays_breaks(cfg, day) {
+        let k = (s.date(), s.time());
+        if sched.events.get(&k) != Some(&Event::Missed) {
+            continue;
+        }
+        let (ps, pe) = (crate::schedule::ts(s), crate::schedule::ts(e));
+        let took = segs.iter().any(|g| {
+            // a break of a minute or more that overlaps the planned one (allowing 5 min early)
+            g.2 == "break" && g.len() >= crate::activity::MIN_BREAK && g.0 < pe && g.1 > ps - 300.0
+        });
+        if took {
+            sched.events.insert(k, Event::Done);
+        }
+    }
+}
+
 /// Put a stored day back into the scheduler (after a restart). Doesn't touch a
 /// break that is running right now.
 pub fn restore_into(sched: &mut Scheduler, day: NaiveDate, outcomes: &DayOutcomes) {
@@ -140,5 +161,34 @@ mod tests {
         s2.unskip_today(&cfg, nine);
         h2.set_day(day, snapshot(&s2, &cfg, day)).unwrap();
         assert!(History::new(dir.path().to_path_buf()).day(day).is_empty());
+    }
+
+    #[test]
+    fn a_break_in_the_timeline_is_not_missed() {
+        use crate::activity::{ActivityLog, Segment};
+        use chrono::{Local, TimeZone};
+        let dir = tempfile::tempdir().unwrap();
+        let day = NaiveDate::from_ymd_opt(2026, 11, 30).unwrap();
+        let at = |h, m, s| Local.from_local_datetime(&day.and_hms_opt(h, m, s).unwrap()).unwrap().timestamp() as f64;
+        // TeamLogger recorded a break 9:59:58–10:09:59 (taken by the previous version)
+        let segs = vec![
+            Segment(at(9, 50, 0), at(9, 59, 58), "active".into()),
+            Segment(at(9, 59, 58), at(10, 9, 59), "break".into()),
+            Segment(at(10, 9, 59), at(10, 58, 0), "active".into()),
+        ];
+        std::fs::write(dir.path().join("activity-2026-11-30.json"), serde_json::to_string(&segs).unwrap()).unwrap();
+        let log = ActivityLog::new(dir.path().to_path_buf());
+        let cfg = Config {
+            breaks: vec![Break { start: "10:00".into(), end: "10:10".into() }, Break { start: "10:30".into(), end: "10:40".into() }],
+            days: vec![0, 1, 2, 3, 4, 5, 6],
+            ..Default::default()
+        };
+        // the new version starts at 10:58: both breaks are past, so both start out "missed"
+        let mut s = Scheduler::new(false);
+        s.set_running(&cfg, true, day.and_hms_opt(10, 58, 0).unwrap());
+        reconcile_with_timeline(&mut s, &cfg, &log, day);
+        let snap = snapshot(&s, &cfg, day);
+        assert_eq!(snap.get("10:00").map(String::as_str), Some("taken"));
+        assert_eq!(snap.get("10:30").map(String::as_str), Some("missed"), "no break in the timeline then");
     }
 }

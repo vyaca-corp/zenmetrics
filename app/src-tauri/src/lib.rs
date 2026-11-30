@@ -51,8 +51,10 @@ impl AppState {
         if cfg.autostart {
             sched.set_running(&cfg, true, chrono::Local::now().naive_local());
         }
+        let log = activity::ActivityLog::new(paths.data_dir.clone());
+        history::reconcile_with_timeline(&mut sched, &cfg, &log, today);
         let state = AppState {
-            log: activity::ActivityLog::new(paths.data_dir.clone()),
+            log,
             cfg: Mutex::new(cfg),
             sched: Mutex::new(sched),
             log_lines: Mutex::new(Vec::new()),

@@ -114,6 +114,7 @@ pub fn apply_running(state: &AppState, on: bool) -> Res<Status> {
     *cfg = new;
     let mut sched = state.sched.lock().unwrap();
     sched.set_running(&cfg, on, now());
+    crate::history::reconcile_with_timeline(&mut sched, &cfg, &state.log, today());
     let st = sched.status(&cfg, &state.log, now());
     drop((cfg, sched));
     state.add_log(if on { "Schedule on." } else { "Schedule off." });
