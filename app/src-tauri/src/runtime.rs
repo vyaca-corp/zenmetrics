@@ -240,12 +240,15 @@ pub fn start(app: AppHandle) {
         let st = app.state::<AppState>();
         if !st.busy.load(Ordering::SeqCst) {
             let n = now();
-            let (actions, pc, active) = {
+            let (actions, pc, active, outcomes) = {
                 let cfg = st.cfg.lock().unwrap();
                 let mut s = st.sched.lock().unwrap();
                 let a = s.tick(&cfg, n);
-                (a, cfg.phone.clone(), s.active)
+                (a, cfg.phone.clone(), s.active, crate::history::snapshot(&s, &cfg, n.date()))
             };
+            if let Err(e) = st.history.set_day(n.date(), outcomes) {
+                st.add_log(format!("Couldn't save the break history: {e}"));
+            }
             for a in actions {
                 perform(&app, a);
             }

@@ -1,6 +1,7 @@
 // Stats: week bars / month calendar, selected-day detail, tiles, history.
 import { api, type DaySummary } from "./api.ts";
 import { app } from "./app.ts";
+import { AskCard } from "./insights.ts";
 import { Chart, dayStrip, pillGrid, valueBars } from "./charts.ts";
 import { clear, countTo, h, icon, iconButton } from "./dom.ts";
 import {
@@ -37,6 +38,7 @@ export class StatsView {
   private tBrk = tile("hourglass", "Breaks");
   private tAbrk = tile("alarm", "Avg break");
   private hist = h("div", { class: "list" });
+  private ask = new AskCard((day) => this.select(day));
 
   constructor() {
     const mk = (k: "week" | "month", label: string) =>
@@ -59,7 +61,7 @@ export class StatsView {
     const tiles = h("div", { class: "tiles" }, this.tAvg.el, this.tDays.el, this.tBrk.el, this.tAbrk.el);
     const history = h("section", { class: "card grow history", style: "padding:16px 14px 14px" },
       h("div", { class: "card-title", style: "margin:0 4px 6px" }, "History"), this.hist);
-    this.el = h("div", { class: "cols stats" }, h("div", { class: "col" }, period, day), h("div", { class: "col" }, tiles, history));
+    this.el = h("div", { class: "cols stats" }, h("div", { class: "col" }, period, day), h("div", { class: "col" }, tiles, this.ask.el, history));
   }
 
   private setKind(k: "week" | "month") {
@@ -154,6 +156,14 @@ export class StatsView {
         h("span", { class: "num-sm" }, fmtHm(d.worked)))));
     if (!rows.length)
       this.hist.append(h("div", { class: "sub", style: "padding:0 12px" }, "Time is recorded while this app runs and TeamLogger is connected."));
+  }
+
+  /** Bring the questions into view (from "Ask about your stats" on Today). */
+  focusAsk() {
+    this.ask.el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    this.ask.el.classList.remove("flash");
+    void this.ask.el.offsetWidth;
+    this.ask.el.classList.add("flash");
   }
 
   replay() {

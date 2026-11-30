@@ -2,9 +2,10 @@
 // stat tiles, last 30 days, this week's bars.
 import { api, type Dashboard, type DayDetail, type Status } from "./api.ts";
 import { app } from "./app.ts";
-import { Chart, areaTrend, dayStrip, pillGrid, valueBars } from "./charts.ts";
+import { InsightsCard } from "./insights.ts";
+import { Chart, areaTrend, dayStrip, pillGrid } from "./charts.ts";
 import { countTo, h, icon, setSwitch, switchEl } from "./dom.ts";
-import { dayKey, dayShort, fmtClock, secsLeft, fmtDayShort, fmtHm, fmtTs, parseDay, plural, todayKey } from "./fmt.ts";
+import { fmtClock, secsLeft, fmtHm, fmtTs, parseDay, plural, todayKey } from "./fmt.ts";
 
 function tile(iconName: string, caption: string) {
   const delta = h("span", { class: "pos" });
@@ -41,9 +42,9 @@ export class TodayView {
   private skip: HTMLButtonElement;
   private unskip: HTMLButtonElement;
   private strip = new Chart();
+  private insights = new InsightsCard();
   private trend = new Chart();
   private pills = new Chart();
-  private weekBars = new Chart();
   private trendVal = h("span", { class: "num-md" }, "–");
   private trendDelta = h("span", { class: "pos" });
   private monthLbl = h("span", { class: "tiny" });
@@ -72,7 +73,7 @@ export class TodayView {
       const hm = (ts: number) => { const d = new Date(ts * 1000); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
       app.openBreakEditor({ start: hm(s), end: hm(en) });
     });
-    for (const c of [this.pills, this.weekBars])
+    for (const c of [this.pills])
       c.el.addEventListener("click", (e) => {
         const day = (e.target as Element).closest("[data-day]")?.getAttribute("data-day");
         if (day) app.showDay(day);
@@ -102,12 +103,10 @@ export class TodayView {
     const tiles = h("div", { class: "tiles" }, this.tWorked.el, this.tBreaks.el, this.tWeek.el, this.tAvg.el);
     const month = h("section", { class: "card", style: "gap:12px" },
       h("div", { class: "row" }, h("span", { class: "card-title spacer" }, "Last 30 days"), this.monthLbl), this.pills.el);
-    const week = h("section", { class: "card grow", style: "gap:6px" },
-      h("div", { class: "row" }, h("span", { class: "card-title" }, "This week · hours per day")), this.weekBars.el);
 
     this.el = h("div", { class: "cols" },
-      h("div", { class: "col" }, this.hero, trendCard),
-      h("div", { class: "col" }, tiles, month, week));
+      h("div", { class: "col" }, this.hero, this.insights.el),
+      h("div", { class: "col" }, tiles, month, trendCard));
   }
 
   /** The Connect button shows only while TeamLogger's control port doesn't answer. */
@@ -163,6 +162,7 @@ export class TodayView {
 
   /** Every few seconds, and when data changes. */
   async refresh(replay = false) {
+    this.insights.refresh(replay);
     const [d, today] = await Promise.all([api.dashboard(), api.day_detail(todayKey())]);
     this.renderTotals(d, today, replay);
   }
@@ -197,16 +197,9 @@ export class TodayView {
     countTo(this.trendVal, d.weeks.at(-1)?.worked ?? 0, fmtHm);
     deltaLabel(this.trendDelta, d.week_change, "Mon–yesterday vs. the same days last week");
 
-    const todayK = dayKey(new Date());
-    const items = d.week.days.map((x) => {
-      const day = parseDay(x.day);
-      return { label: dayShort(day).slice(0, 2), value: x.worked, state: x.day === todayK ? ("hi" as const) : ("" as const),
-               tip: `${fmtDayShort(day)} · ${fmtHm(x.worked)}`, day: x.day };
-    });
-    this.weekBars.set(items.map((i) => Math.floor(i.value / 300)).join(), (w, a) => valueBars(w, a, { items, height: 118, labelSize: 10 }), replay);
   }
 
   replay() {
-    [this.strip, this.pills, this.trend, this.weekBars].forEach((c) => c.replay());
+    [this.strip, this.pills, this.trend].forEach((c) => c.replay());
   }
 }

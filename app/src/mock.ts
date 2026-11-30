@@ -1,7 +1,7 @@
 // Browser-only stand-in for the Rust core, with demo data. Mirrors the
 // command results of src-tauri/src/commands.rs closely enough to design
 // against; the Rust code is the reference.
-import type { Api, Config, DaySummary, PeriodSummary, Segment, Status } from "./api.ts";
+import type { Answer, Api, Config, DaySummary, PeriodSummary, Segment, Status, Tip } from "./api.ts";
 import { demoDay, demoTotal, DEMO_BREAKS, DEMO_DAYS } from "./demo.ts";
 import { addDays, dayKey, fmtHM, fmtRangeHM, parseDay, weekday, dayName } from "./fmt.ts";
 
@@ -102,7 +102,48 @@ export function mockApi(): Api {
   const toMin = (s: string) => { const [h, m] = s.split(":").map(Number); return h * 60 + m; };
   const copy = () => structuredClone(cfg);
 
+  // insights: sample answers for the browser preview (the desktop app calculates real ones)
+  const hidden = new Set<string>();
+  const yesterday = dayKey(addDays(new Date(), -1));
+  const QUESTIONS = [
+    { id: "week", label: "This week vs last", text: "How does this week compare to last?" },
+    { id: "breaks", label: "Breaks taken?", text: "Am I taking my planned breaks?" },
+    { id: "stretch", label: "Longest stretch", text: "What's my longest stretch without a break?" },
+    { id: "weekday", label: "Longest day", text: "Which day of the week do I work longest?" },
+    { id: "hours", label: "Usual hours", text: "When do I usually start and finish?" },
+    { id: "month", label: "This month", text: "How much have I worked this month?" },
+  ];
+  const ANSWERS: Record<string, Answer> = {
+    week: { headline: "31h 20m so far — 2h 05m more than last week by Thu (29h 15m).", lines: ["Mon: 8h 10m vs 7h 30m", "Tue: 7h 55m vs 7h 40m", "Wed: 8h 05m vs 7h 05m", "Thu: 7h 10m vs 7h 00m (today, so far)"], day: null },
+    breaks: { headline: "About half the time — 11 of 18 taken (61%).", lines: ["11:30 AM: 2 of 6 taken", "1:00 PM: 6 of 6 taken", "5:00 PM: 3 of 6 taken", "5 skipped and 2 missed in the last 30 days."], day: null },
+    stretch: { headline: `3h 40m on ${yesterday} (9:05 AM – 12:45 PM).`, lines: ["On a typical day your longest stretch is 2h 35m.", "4 days in the last 30 had a stretch of 3 hours or more."], day: yesterday },
+    weekday: { headline: "Tuesdays — 8h 20m on average, over the last 8 weeks.", lines: ["Tuesdays: 8h 20m on average (8 days)", "Mondays: 8h 05m on average (8 days)", "Wednesdays: 7h 50m on average (7 days)", "Thursdays: 7h 40m on average (8 days)", "Fridays: 6h 55m on average (7 days)"], day: null },
+    hours: { headline: "Usually 9:05 AM – 6:10 PM.", lines: ["Earliest start: 8:20 AM on Tue 17 Nov", "Latest finish: 8:45 PM on Wed 11 Nov", "From 19 worked days in the last 30."], day: null },
+    month: { headline: "141h 30m in November so far.", lines: ["7h 50m a day on the 18 days you worked.", "6h 10m more than the first 26 days of October (135h 20m)."], day: null },
+  };
+
   return {
+    insights: async () => {
+      const w = periodSummary("week", new Date());
+      const tips: Tip[] = [
+        { id: "skipped-11:30", text: "You skipped the 11:30 AM break 4 of the last 6 times", detail: "Move it to a time that suits your day, or remove it.",
+          actions: [{ kind: "edit", label: "Change time", start: "11:30", end: "11:40" }, { kind: "remove", label: "Remove", start: "11:30", end: "11:40" }] },
+        { id: "stretch-15:30", text: "On 4 of your last 10 days you worked 3+ hours without a break", detail: "Usually around 3:30 PM. A short break there would split it up.",
+          actions: [{ kind: "add", label: "Add a 10-min break at 3:30 PM", start: "15:30", end: "15:40" }] },
+      ];
+      return {
+        summary: { title: "This week", facts: [
+          { label: "Longest without a break", value: "3h 40m", note: "Wed, 9:05 AM – 12:45 PM", day: yesterday },
+          { label: "Planned breaks", value: "7 of 9 taken", note: "2 skipped · mostly 11:30 AM", day: null },
+          { label: "Usual hours", value: "9:05 AM – 6:10 PM", note: `Typical, from ${w.days_worked} day${w.days_worked === 1 ? "" : "s"}`, day: null },
+        ] },
+        tips: tips.filter((t) => !hidden.has(t.id) && !(t.id === "stretch-15:30" && cfg.breaks.some((b) => b.start === "15:30"))
+                                   && !(t.id === "skipped-11:30" && !cfg.breaks.some((b) => b.start === "11:30"))),
+      };
+    },
+    questions: async () => QUESTIONS,
+    ask: async (id) => { const a = ANSWERS[id]; if (!a) throw `unknown question '${id}'`; return a; },
+    dismiss_tip: async (id) => { hidden.add(id); return copy(); },
     get_config: async () => copy(),
     update_config: async (patch) => {
       const { phone, ...rest } = patch;

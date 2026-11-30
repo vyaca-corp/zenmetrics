@@ -107,9 +107,14 @@ again any time: **Settings → General → Run setup again**.
   **+ Add break** adds one.
 - **Take a break now** — pick 5–60 minutes; the break starts in TeamLogger straight away.
 - **During a break:** **Resume work** to come back early, **+5 min** / **+10 min** to stretch it.
-- **Skip today** — skip the rest of today's breaks (they come back tomorrow).
+- **Skip 11:30 AM break** — skip only the next break. **Skip today** — skip the rest of today's
+  breaks (they come back tomorrow). Changed your mind? **Undo skip**, or *Undo* on the message.
+- **This week** — your longest stretch without a break (click it to see that day), how many planned
+  breaks you took, and your usual hours. Below it, a **suggestion** when there's a pattern worth acting
+  on, with a button that does it (*Change time*, *Remove*, *Add a 10-min break at …*). **Not now**
+  hides it for two weeks; **1 of 2 ›** shows the next one.
 - On the right: today's worked time (from TeamLogger), breaks, this week, your 30-day average,
-  the last 30 days and this week's hours per day.
+  the last 30 days and your hours week by week.
 
 ### What happens at break time
 
@@ -140,6 +145,14 @@ rest of the day.
 Click **Stats** at the top (or press **Ctrl/⌘ + 2**). Choose **Week** or **Month**, step back with
 **‹ ›**, and click a bar, a day in the calendar or a row in **History** to see that day's timeline
 and breaks. Worked time comes from TeamLogger's own "current working day" total.
+
+**Ask about your stats** has ready-made questions — *This week vs last*, *Breaks taken?*, *Longest
+stretch*, *Longest day*, *Usual hours*, *This month*. Click one for the answer (and *Show that day*
+where it points to a day).
+
+Everything in *This week*, the suggestions and the answers is calculated by ZenMetrics from your own
+timeline, on your computer — there's no AI and nothing is sent anywhere. Planned breaks are counted
+(taken, skipped, missed) from version 0.3 on, so *Breaks taken?* fills in as you go.
 
 ### Keyboard shortcuts
 

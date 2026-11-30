@@ -134,6 +134,8 @@ pub struct Config {
     pub teamlogger_path: Option<String>,
     /// The user agreed that TeamLogger may be restarted with a local control port.
     pub control_consent: bool,
+    /// Insight suggestions put away with "Not now": id → hidden until (YYYY-MM-DD).
+    pub dismissed_tips: std::collections::BTreeMap<String, String>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
@@ -152,6 +154,7 @@ impl Default for Config {
             onboarded: false,
             teamlogger_path: None,
             control_consent: false,
+            dismissed_tips: Default::default(),
             extra: Map::new(),
         }
     }

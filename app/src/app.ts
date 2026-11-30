@@ -13,6 +13,7 @@ class AppState {
 
   // hooks the shell fills in (avoids import cycles between views and dialogs)
   showDay: (day: string) => void = () => {};
+  openAsk: () => void = () => {};
   openBreakEditor: (b?: Break) => void = () => {};
   openBreakNow: () => void = () => {};
   openSettings: (tab?: string) => void = () => {};

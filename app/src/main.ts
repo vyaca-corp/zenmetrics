@@ -89,6 +89,7 @@ document.getElementById("app")!.append(header, h("main", { class: "page" }, toda
 
 // ---------------------------------------------------------------- wiring
 app.showDay = (day) => { show("stats"); stats.select(day); };
+app.openAsk = () => { show("stats"); stats.focusAsk(); };
 app.openBreakEditor = breakEditor;
 app.openBreakNow = breakNowDialog;
 app.openSettings = openSettings;

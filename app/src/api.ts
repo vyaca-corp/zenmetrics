@@ -47,6 +47,13 @@ export interface Status {
   today: PlannedBreak[];
 }
 
+export interface Fact { label: string; value: string; note: string; day: string | null }
+export interface TipAction { kind: "add" | "remove" | "edit"; label: string; start: string; end: string }
+export interface Tip { id: string; text: string; detail: string; actions: TipAction[] }
+export interface Insights { summary: { title: string; facts: Fact[] }; tips: Tip[] }
+export interface Question { id: string; label: string; text: string }
+export interface Answer { headline: string; lines: string[]; day: string | null }
+
 export type BreakState = "next" | "later" | "now" | "done" | "past" | "missed" | "skipped" | "failed";
 export interface PlannedBreak { start: number; end: number; state: BreakState }
 
@@ -81,6 +88,10 @@ export interface Api {
   set_running(on: boolean): Promise<Status>;
   skip_today(): Promise<number>;
   skip_next(): Promise<[number, number] | null>;
+  insights(): Promise<Insights>;
+  questions(): Promise<Question[]>;
+  ask(id: string): Promise<Answer>;
+  dismiss_tip(id: string): Promise<Config>;
   unskip_today(): Promise<number>;
   dashboard(): Promise<Dashboard>;
   period(kind: "week" | "month", anchor: string): Promise<PeriodView>;
@@ -116,6 +127,10 @@ async function tauriApi(): Promise<Api> {
     set_running: (on) => call("set_running", { on }),
     skip_today: () => call("skip_today"),
     skip_next: () => call("skip_next"),
+    insights: () => call("insights"),
+    questions: () => call("questions"),
+    ask: (id) => call("ask", { id }),
+    dismiss_tip: (id) => call("dismiss_tip", { id }),
     unskip_today: () => call("unskip_today"),
     dashboard: () => call("dashboard"),
     period: (kind, anchor) => call("period", { kind, anchor }),

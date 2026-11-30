@@ -8,6 +8,8 @@ mod activity;
 mod cdp;
 mod commands;
 mod control;
+mod history;
+mod insights;
 mod launch;
 mod phone;
 mod runtime;
@@ -34,12 +36,18 @@ pub struct AppState {
     pub phone: std::sync::OnceLock<phone::Phone>,
     /// A TeamLogger click is in progress: the schedule waits.
     pub busy: std::sync::atomic::AtomicBool,
+    /// What happened to each planned break, by day.
+    pub history: history::History,
 }
 
 impl AppState {
     pub fn new(paths: store::Paths) -> Self {
         let cfg = store::load_config(&paths.config_file);
+        let history = history::History::new(paths.data_dir.clone());
         let mut sched = schedule::Scheduler::new(false);
+        // today's skips and taken breaks survive a restart
+        let today = chrono::Local::now().date_naive();
+        history::restore_into(&mut sched, today, &history.day(today));
         if cfg.autostart {
             sched.set_running(&cfg, true, chrono::Local::now().naive_local());
         }
@@ -52,6 +60,7 @@ impl AppState {
             live: Mutex::new(control::Live::default()),
             phone: std::sync::OnceLock::new(),
             busy: Default::default(),
+            history,
             paths,
         };
         state.add_log(format!("Settings: {}", state.paths.config_file.display()));
@@ -113,6 +122,10 @@ pub fn run() {
             commands::set_running,
             commands::skip_today,
             commands::skip_next,
+            commands::insights,
+            commands::questions,
+            commands::ask,
+            commands::dismiss_tip,
             commands::unskip_today,
             commands::dashboard,
             commands::period,

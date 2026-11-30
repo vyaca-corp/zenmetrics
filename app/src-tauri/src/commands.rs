@@ -249,6 +249,37 @@ pub fn day_detail(state: State<AppState>, day: String) -> Res<DayDetail> {
     Ok(DayDetail { summary: activity::day_summary(&state.log, day), segments: state.log.load(day), planned })
 }
 
+// ---------------------------------------------------------------- insights (no AI: all calculated here)
+
+#[tauri::command]
+pub fn insights(state: State<AppState>) -> crate::insights::Insights {
+    let cfg = state.cfg.lock().unwrap().clone();
+    crate::insights::insights(&state.log, &state.history.all(), &cfg, today())
+}
+
+#[tauri::command]
+pub fn questions() -> &'static [crate::insights::Question] {
+    crate::insights::QUESTIONS
+}
+
+#[tauri::command]
+pub fn ask(state: State<AppState>, id: String) -> Res<crate::insights::Answer> {
+    crate::insights::answer(&id, &state.log, &state.history.all(), today()).ok_or_else(|| format!("unknown question '{id}'"))
+}
+
+/// "Not now" on a suggestion: hide it for two weeks.
+#[tauri::command]
+pub fn dismiss_tip(state: State<AppState>, id: String) -> Res<Config> {
+    let mut cfg = state.cfg.lock().unwrap();
+    let mut new = cfg.clone();
+    let today = today();
+    new.dismissed_tips.retain(|_, until| NaiveDate::parse_from_str(until, "%Y-%m-%d").is_ok_and(|u| u >= today));
+    new.dismissed_tips.insert(id, (today + Duration::days(14)).format("%Y-%m-%d").to_string());
+    save(&state, &new)?;
+    *cfg = new;
+    Ok(cfg.clone())
+}
+
 #[tauri::command]
 pub fn activity_log(state: State<AppState>) -> Vec<String> {
     state.log_lines.lock().unwrap().clone()
