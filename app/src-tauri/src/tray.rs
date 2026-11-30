@@ -80,8 +80,8 @@ pub fn ring(frac: f64, mode: &str, template: bool, blink: bool) -> Vec<u8> {
     px
 }
 
-fn fmt_clock(secs: f64) -> String {
-    let s = secs.max(0.0).round() as i64;
+fn fmt_clock(s: i64) -> String {
+    let s = s.max(0);
     let (h, m, s) = (s / 3600, (s % 3600) / 60, s % 60);
     if h > 0 { format!("{h}:{m:02}:{s:02}") } else { format!("{m:02}:{s:02}") }
 }
@@ -93,6 +93,9 @@ pub fn show_main(app: &AppHandle) {
         let _ = w.set_focus();
     }
 }
+
+/// How early to push each second's label (see the loop in `setup`).
+const LEAD_MS: u64 = if cfg!(target_os = "linux") { 100 } else { 10 };
 
 pub fn setup(app: &AppHandle) -> tauri::Result<()> {
     let state = app.state::<AppState>();
@@ -156,17 +159,23 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
         let mut last_running = None;
         let mut last_next = String::new();
         loop {
-            let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
-            std::thread::sleep(Duration::from_millis(1000 - now.subsec_millis() as u64 + 5));
+            // Wake LEAD before each wall-clock second so the label shows as the clock ticks
+            // (GNOME's AppIndicator extension takes ~0.1 s to show a new label).
+            let ms = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().subsec_millis() as u64;
+            let mut wait = (1000 + 1000 - LEAD_MS - ms) % 1000;
+            if wait < 50 {
+                wait += 1000;
+            }
+            std::thread::sleep(Duration::from_millis(wait));
             let state = app.state::<AppState>();
             let st = {
                 let cfg = state.cfg.lock().unwrap();
                 state.sched.lock().unwrap().status(&cfg, &state.log, Local::now().naive_local())
             };
             let now_s = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs_f64();
-            let left = st.target.map(|t| t - now_s);
+            let left = st.target.map(|t| crate::schedule::secs_left(t, now_s));
             let title = left.map(fmt_clock).unwrap_or_default();
-            let blink = left.is_some_and(|l| l < 60.0) && (now_s as i64) % 2 == 1;
+            let blink = left.is_some_and(|l| l < 60) && (now_s + 0.2) as i64 % 2 == 1;
             let step = (st.frac * STEPS).round() / STEPS;
             let key = format!("{}{step}{blink}", st.mode);
             if key != last_icon {
@@ -229,8 +238,8 @@ mod tests {
 
     #[test]
     fn clock_format_matches_the_linux_tray() {
-        assert_eq!(fmt_clock(3.0 * 3600.0 +9.0 * 60.0 + 24.0), "3:09:24");
-        assert_eq!(fmt_clock(9.0 * 60.0 + 5.0), "09:05");
-        assert_eq!(fmt_clock(-4.0), "00:00");
+        assert_eq!(fmt_clock(3 * 3600 + 9 * 60 + 24), "3:09:24");
+        assert_eq!(fmt_clock(9 * 60 + 5), "09:05");
+        assert_eq!(fmt_clock(-4), "00:00");
     }
 }

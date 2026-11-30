@@ -158,8 +158,10 @@ impl Phone {
         let seq = {
             let mut i = self.inner.lock().unwrap();
             let Some(seq) = i.live_seq.clone() else { return };
-            let left = (ts(e) - chrono::Local::now().timestamp() as f64).max(0.0);
-            let mins = (left / 60.0).ceil() as i64;
+            // same numbers as the window and tray: 10:40 left → "10 min left"
+            let now = chrono::Local::now().timestamp_millis() as f64 / 1000.0;
+            let secs = crate::schedule::secs_left(ts(e), now);
+            let mins = secs / 60;
             let total = (e - s).num_minutes();
             let step = if total <= 60 { 1 } else { 5 };
             if !first && (Some(mins) == i.last_live_min || (mins % step != 0 && mins > 1)) {
@@ -169,7 +171,7 @@ impl Phone {
             (seq, mins)
         };
         let (seq, mins) = seq;
-        let title = if mins > 0 { format!("On break · {mins} min left") } else { "Break is ending".into() };
+        let title = if mins > 0 { format!("On break · {mins} min left") } else { "On break · under a minute left".into() };
         let actions = vec![button(pc, "+5 min", "extend:5", false), button(pc, "+10 min", "extend:10", false),
                            button(pc, "Resume now", "resume", true)];
         self.publish(pc, &seq, &title, &format!("Back to work at {}", fmt12(e.time())),

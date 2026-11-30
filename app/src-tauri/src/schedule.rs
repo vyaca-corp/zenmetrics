@@ -6,7 +6,7 @@
 //! TeamLogger clicks behind the click guard). That split keeps every rule here
 //! unit-testable without TeamLogger.
 
-use chrono::{Duration, Local, NaiveDate, NaiveDateTime, NaiveTime, TimeZone};
+use chrono::{Duration, Local, NaiveDate, NaiveDateTime, NaiveTime, SubsecRound, TimeZone};
 use serde::Serialize;
 use std::collections::HashMap;
 
@@ -51,6 +51,14 @@ pub enum Action {
     Extended { start: NaiveDateTime, end: NaiveDateTime, by: u32 },
     /// A scheduled break was missed (computer asleep)
     Missed { start: NaiveDateTime },
+}
+
+/// Whole seconds left until `target`, as every countdown shows it (window, tray,
+/// phone): the value for the second the system clock is on, so they all change
+/// together with the clock. Rendering up to 0.2 s before a second starts (the
+/// Linux top bar needs a head start) already shows that second's value.
+pub fn secs_left(target: f64, now: f64) -> i64 {
+    (target - now - 0.2).ceil().max(0.0) as i64
 }
 
 pub fn ts(dt: NaiveDateTime) -> f64 {
@@ -134,6 +142,8 @@ impl Scheduler {
     }
 
     pub fn begin_break(&mut self, start: NaiveDateTime, end: NaiveDateTime) -> Action {
+        // whole seconds, so the countdown and the end land on the clock's ticks
+        let (start, end) = (start.trunc_subsecs(0), end.trunc_subsecs(0));
         self.events.insert((start.date(), start.time()), Event::Started);
         self.active = Some((start, end));
         self.warned_end = None;
@@ -398,6 +408,21 @@ mod tests {
         s.fail_break(d(13, 0));
         assert!(s.active.is_none());
         assert_eq!(s.today_list(&c, d(13, 1))[1].state, "failed");
+    }
+
+    #[test]
+    fn countdown_changes_with_the_clock() {
+        let target = 1_000_600.0; // 10:00 to go at 1_000_000
+        assert_eq!(secs_left(target, 1_000_000.015), 600, "just after the tick");
+        assert_eq!(secs_left(target, 999_999.9), 600, "pushed 0.1 s early for the top bar");
+        assert_eq!(secs_left(target, 1_000_000.7), 600, "late in the same second");
+        assert_eq!(secs_left(target, 1_000_000.9), 599, "about to tick");
+        assert_eq!(secs_left(target, 1_000_700.0), 0);
+        // breaks start on whole seconds so all of the above holds for "Take a break now" too
+        let mut s = Scheduler::new(true);
+        let start = at(2026, 11, 25, 9, 0) + Duration::milliseconds(437);
+        s.extend(10, start);
+        assert_eq!(s.active, Some((at(2026, 11, 25, 9, 0), at(2026, 11, 25, 9, 10))));
     }
 
     #[test]

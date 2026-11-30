@@ -47,6 +47,10 @@ export const fmtRangeHM = (s: string, e: string) => fmtRange(fmtHM(s), fmtHM(e))
 export const fmtRangeTs = (s: number, e: number) => fmtRange(fmtTs(s), fmtTs(e));
 
 /** "1:09:24" or "09:24" */
+/** Whole seconds left until `target` (Unix seconds), by the same rule as the tray
+ *  and phone (`secs_left` in schedule.rs): the value for the second the clock is on. */
+export const secsLeft = (target: number, now = Date.now() / 1000) => Math.max(0, Math.ceil(target - now - 0.2));
+
 export function fmtClock(seconds: number): string {
   seconds = Math.max(0, Math.floor(seconds));
   const h = Math.floor(seconds / 3600), m = Math.floor((seconds % 3600) / 60), s = seconds % 60;

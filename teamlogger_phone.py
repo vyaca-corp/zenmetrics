@@ -21,6 +21,7 @@ or press the buttons, so the topic is a long random name — keep it private.
 
 import datetime
 import json
+import math
 import queue
 import secrets
 import string
@@ -204,8 +205,9 @@ class Phone:
         """Refresh the countdown notification (call every second; sends only when needed)."""
         if not self.live_seq:
             return
-        left = max(0, end.timestamp() - time.time())
-        mins = int(-(-left // 60))  # round up
+        # same numbers as the window and top bar: 10:40 left → "10 min left"
+        secs = max(0, math.ceil(end.timestamp() - time.time() - 0.2))
+        mins = secs // 60
         total = (end - start).total_seconds() / 60
         step = 1 if total <= 60 else 5
         if not first and (mins == self.last_live_min or mins % step and mins > 1):
@@ -215,7 +217,7 @@ class Phone:
                    self._button("+10 min", "extend:10", clear=False),
                    self._button("Resume now", "resume")]
         self.publish(self.live_seq,
-                     f"On break · {mins} min left" if mins else "Break is ending",
+                     f"On break · {mins} min left" if mins else "On break · under a minute left",
                      f"Back to work at {fmt12(end)}",
                      priority=4 if first else 2, tags=["coffee"], actions=actions)
 

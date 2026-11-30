@@ -4,7 +4,7 @@ import { api, type Dashboard, type DayDetail, type Status } from "./api.ts";
 import { app } from "./app.ts";
 import { Chart, areaTrend, dayStrip, pillGrid, valueBars } from "./charts.ts";
 import { countTo, h, icon, setSwitch, switchEl } from "./dom.ts";
-import { dayKey, dayShort, fmtClock, fmtDayShort, fmtHm, fmtTs, parseDay, plural, todayKey } from "./fmt.ts";
+import { dayKey, dayShort, fmtClock, secsLeft, fmtDayShort, fmtHm, fmtTs, parseDay, plural, todayKey } from "./fmt.ts";
 
 function tile(iconName: string, caption: string) {
   const delta = h("span", { class: "pos" });
@@ -147,7 +147,7 @@ export class TodayView {
         : st.skipped_today ? `${plural(st.skipped_today, "break")} skipped today` : "No more breaks today";
       this.cap2.textContent = st.caption;
     }
-    this.clock.textContent = st.target ? fmtClock(st.target - Date.now() / 1000) : "—";
+    this.clock.textContent = st.target ? fmtClock(secsLeft(st.target)) : "—";
     this.bar.style.width = `${Math.round(st.frac * 1000) / 10}%`;
     const onBreak = !!st.active;
     this.primary.textContent = onBreak ? "Resume work" : "Take a break now";
