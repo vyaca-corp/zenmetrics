@@ -38,6 +38,8 @@ pub struct AppState {
     pub busy: std::sync::atomic::AtomicBool,
     /// What happened to each planned break, by day.
     pub history: history::History,
+    /// "Connect" is restarting TeamLogger: don't warn that it's disconnected meanwhile.
+    pub connecting: std::sync::atomic::AtomicBool,
 }
 
 impl AppState {
@@ -63,6 +65,7 @@ impl AppState {
             phone: std::sync::OnceLock::new(),
             busy: Default::default(),
             history,
+            connecting: Default::default(),
             paths,
         };
         state.add_log(format!("Settings: {}", state.paths.config_file.display()));
@@ -72,6 +75,7 @@ impl AppState {
 
     pub fn add_log(&self, msg: impl AsRef<str>) {
         let line = format!("{}  {}", chrono::Local::now().format("%H:%M:%S"), msg.as_ref());
+        self.append_log_file(&line);
         #[cfg(debug_assertions)]
         eprintln!("{line}");
         let mut lines = self.log_lines.lock().unwrap();
@@ -79,6 +83,45 @@ impl AppState {
         let excess = lines.len().saturating_sub(500);
         lines.drain(..excess);
     }
+}
+
+impl AppState {
+    /// Keep the activity log on disk too (`zenmetrics.log`, about 1 MB at most, one
+    /// older file kept), so what happened can be looked at after the fact.
+    fn append_log_file(&self, line: &str) {
+        use std::io::Write;
+        let path = self.paths.data_dir.join("zenmetrics.log");
+        if std::fs::metadata(&path).map(|m| m.len() > 1_000_000).unwrap_or(false) {
+            let _ = std::fs::rename(&path, self.paths.data_dir.join("zenmetrics.log.1"));
+        }
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
+            let _ = writeln!(f, "{}  {line}", chrono::Local::now().format("%Y-%m-%d"));
+        }
+    }
+}
+
+/// TeamLogger's connection changed (or was found missing at start): tell the
+/// window, and when it's lost, bring the window up and send a notification so
+/// it can't go unnoticed (breaks can't be taken or ended without it).
+fn connection_changed(app: &tauri::AppHandle, connected: bool) {
+    use tauri::Emitter;
+    use tauri_plugin_notification::NotificationExt;
+    let _ = app.emit("teamlogger-connection", connected);
+    if connected {
+        return;
+    }
+    let state = app.state::<AppState>();
+    if !state.cfg.lock().unwrap().onboarded {
+        return; // the first-run setup covers connecting
+    }
+    state.add_log("TeamLogger isn't connected — showing the window and a notification");
+    let _ = app
+        .notification()
+        .builder()
+        .title("TeamLogger isn't connected")
+        .body("ZenMetrics can't take or end your breaks until it's connected. Open ZenMetrics and press Connect.")
+        .show();
+    tray::show_main(app);
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -184,9 +227,12 @@ fn start_poller(app: tauri::AppHandle) {
                     let _ = state.log.set_tl_total(now.date_naive(), total);
                 }
             }
-            if was_connected != Some(live.connected) {
+            // while "Connect" restarts TeamLogger the port is briefly closed: that's not a loss
+            let connecting = state.connecting.load(std::sync::atomic::Ordering::SeqCst);
+            if was_connected != Some(live.connected) && !(connecting && !live.connected) {
                 was_connected = Some(live.connected);
                 state.add_log(if live.connected { "TeamLogger connected" } else { "TeamLogger not connected" });
+                connection_changed(&app, live.connected);
             }
             *state.live.lock().unwrap() = live;
             tick += 1;

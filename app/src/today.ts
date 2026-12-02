@@ -53,6 +53,7 @@ export class TodayView {
   private tWeek = tile("calendar", "This week");
   private tAvg = tile("chart", "30-day avg");
   private mode: string | null = null;
+  private tlChip = h("span", { class: "tl-chip", hidden: true }, h("span", { class: "dot" }), h("span", { class: "hide-narrow" }, "TeamLogger connected"), h("span", { class: "show-narrow" }, "TeamLogger"));
   private connBtn = h("button", { class: "btn conn", on: { click: () => app.connect() } },
     h("span", { class: "hide-narrow" }, "Connect TeamLogger"), h("span", { class: "show-narrow" }, "Connect"));
 
@@ -82,7 +83,7 @@ export class TodayView {
     this.hero = h("section", { class: "card hero off" },
       h("div", { class: "row", style: "gap:10px" },
         this.state, h("span", { class: "spacer" }),
-        this.connBtn,
+        this.tlChip, this.connBtn,
         h("span", { class: "sub hide-narrow", style: "margin-left:6px" }, "Auto"),
         this.autoSwitch),
       h("div", { class: "row numrow", style: "gap:16px;margin-top:14px;align-items:center" },
@@ -109,9 +110,18 @@ export class TodayView {
       h("div", { class: "col" }, tiles, month, trendCard));
   }
 
-  /** The Connect button shows only while TeamLogger's control port doesn't answer. */
-  setConnected(ok: boolean) {
-    this.connBtn.hidden = ok;
+  /** The Connect button shows only while TeamLogger isn't connected, and says so while connecting. */
+  /** `ok` is null before the first check: show neither yet. */
+  setConnected(ok: boolean | null, connecting: boolean, tlState = "unknown") {
+    this.tlChip.hidden = ok !== true || connecting;
+    const doing = { working: "TeamLogger is tracking work", break: "TeamLogger is on a break", meeting: "TeamLogger is in a meeting" }[tlState];
+    this.tlChip.title = `Connected to TeamLogger (checked every 5 seconds)${doing ? ` · ${doing}` : ""}`;
+    this.connBtn.hidden = ok !== false && !connecting;
+    this.connBtn.disabled = connecting;
+    this.connBtn.classList.toggle("busy", connecting);
+    this.connBtn.title = connecting ? "TeamLogger restarts once — this can take up to a minute" : "TeamLogger isn't connected — click to connect";
+    this.connBtn.firstElementChild!.textContent = connecting ? "Connecting TeamLogger…" : "Connect TeamLogger";
+    this.connBtn.lastElementChild!.textContent = connecting ? "Connecting…" : "Connect";
   }
 
   private onPrimary() {

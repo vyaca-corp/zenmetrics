@@ -34,6 +34,9 @@ pub struct Scheduler {
     pub active: Option<(NaiveDateTime, NaiveDateTime)>,
     /// Break end whose "x minutes left" warning already went out.
     pub warned_end: Option<NaiveDateTime>,
+    /// TeamLogger is on a break that ZenMetrics didn't start (set by the runtime
+    /// from the live state every second).
+    pub tl_on_break: bool,
 }
 
 /// What the runtime should do now.
@@ -47,6 +50,9 @@ pub enum Action {
     WarnEnd { end: NaiveDateTime, minutes: u32 },
     /// Resume in TeamLogger; `early` = before the planned end
     End { start: NaiveDateTime, end: NaiveDateTime, early: bool },
+    /// TeamLogger was already on a break when a planned one was due: it counts
+    /// as taken, and nothing is clicked (ZenMetrics doesn't end a break it didn't start).
+    AlreadyOnBreak { start: NaiveDateTime, end: NaiveDateTime },
     /// Break end moved (extended)
     Extended { start: NaiveDateTime, end: NaiveDateTime, by: u32 },
     /// A scheduled break was missed (computer asleep)
@@ -80,7 +86,7 @@ impl Scheduler {
 
     pub fn next_break(&self, cfg: &Config, now: NaiveDateTime) -> Option<(NaiveDateTime, NaiveDateTime)> {
         (0..8).flat_map(|off| todays_breaks(cfg, now.date() + Duration::days(off))).find(|(s, _)| {
-            *s > now && self.events.get(&(s.date(), s.time())) != Some(&Event::Skipped)
+            *s > now && !matches!(self.events.get(&(s.date(), s.time())), Some(Event::Skipped | Event::Done | Event::Started))
         })
     }
 
@@ -128,6 +134,10 @@ impl Scheduler {
             if s - WARN_BEFORE <= now && now < s && state != Some(Event::Warned) {
                 self.events.insert(key, Event::Warned);
                 out.push(Action::Warn { start: s, end: e });
+            } else if s <= now && now < e && self.tl_on_break {
+                self.events.insert(key, Event::Done);
+                out.push(Action::AlreadyOnBreak { start: s, end: e });
+                break;
             } else if s <= now && now < e {
                 if now - s > LATE_GRACE {
                     self.events.insert(key, Event::Missed);
@@ -166,16 +176,41 @@ impl Scheduler {
     }
 
     /// +N minutes: lengthen the break in progress, or start an N-minute break now.
-    pub fn extend(&mut self, minutes: u32, now: NaiveDateTime) -> Action {
+    pub fn extend(&mut self, cfg: &Config, minutes: u32, now: NaiveDateTime) -> (Action, Vec<NaiveDateTime>) {
         match self.active {
             Some((s, e)) => {
                 let e = e + Duration::minutes(minutes as i64);
                 self.active = Some((s, e));
                 self.warned_end = None;
-                Action::Extended { start: s, end: e, by: minutes }
+                let covered = self.cover(cfg, s, e);
+                (Action::Extended { start: s, end: e, by: minutes }, covered)
             }
-            None => self.begin_break(now, now + Duration::minutes(minutes as i64)),
+            None => self.begin_manual(cfg, now, minutes),
         }
+    }
+
+    /// "Take a break now": a break of `minutes` from `now`. Planned breaks it
+    /// overlaps count as taken (returned), so they don't start again afterwards.
+    pub fn begin_manual(&mut self, cfg: &Config, now: NaiveDateTime, minutes: u32) -> (Action, Vec<NaiveDateTime>) {
+        let action = self.begin_break(now, now + Duration::minutes(minutes as i64));
+        let (s, e) = self.active.expect("just started");
+        (action, self.cover(cfg, s, e))
+    }
+
+    /// Mark today's planned breaks that overlap `start..end` as taken. Returns their starts.
+    pub fn cover(&mut self, cfg: &Config, start: NaiveDateTime, end: NaiveDateTime) -> Vec<NaiveDateTime> {
+        let mut covered = Vec::new();
+        for (s, e) in todays_breaks(cfg, start.date()) {
+            let k = (s.date(), s.time());
+            if s == start || !(s < end && e > start) {
+                continue;
+            }
+            if !matches!(self.events.get(&k), Some(Event::Done | Event::Started)) {
+                self.events.insert(k, Event::Done);
+                covered.push(s);
+            }
+        }
+        covered
     }
 
     /// Skip only the next break, if it is today. Returns it.
@@ -221,6 +256,11 @@ impl Scheduler {
             st.caption = format!("Back to work at {}", fmt12(e.time()));
             st.text = format!("On break until {}", fmt12(e.time()));
             st.active = Some((ts(s), ts(e)));
+            // the next planned break today, so it can be skipped from here too
+            if let Some((ns, ne)) = self.next_break(cfg, now).filter(|(ns, _)| ns.date() == now.date()) {
+                st.next = Some((ts(ns), ts(ne)));
+                st.can_skip = self.running;
+            }
         } else if !self.running {
             st.mode = "off";
             st.caption = "Turn on Auto to follow your schedule".into();
@@ -349,6 +389,58 @@ mod tests {
         NaiveDate::from_ymd_opt(y, mo, d).unwrap().and_hms_opt(h, mi, 0).unwrap()
     }
 
+    /// 2 Dec 2026: a 10-min break taken by hand at 9:54:21 with a 10:00–10:10 break
+    /// planned. It used to end at 10:04 and then start the 10:00 break (still within
+    /// its 5-minute grace), keeping the user on a break until 10:10.
+    #[test]
+    fn incident_manual_break_counts_as_the_planned_one() {
+        let c = Config {
+            breaks: vec![Break { start: "10:00".into(), end: "10:10".into() }, Break { start: "13:00".into(), end: "13:40".into() }],
+            days: vec![0, 1, 2, 3, 4, 5],
+            ..Default::default()
+        };
+        let t = |h, m, sec| NaiveDate::from_ymd_opt(2026, 12, 2).unwrap().and_hms_opt(h, m, sec).unwrap();
+        let mut s = Scheduler::new(true);
+        let (begin, covered) = s.begin_manual(&c, t(9, 54, 21), 10);
+        assert_eq!(begin, Action::Begin { start: t(9, 54, 21), end: t(10, 4, 21) });
+        assert_eq!(covered, vec![t(10, 0, 0)], "the 10:00 break counts as taken");
+        // every second from 9:54:22 to 10:12: one End at 10:04:21, nothing else
+        let mut actions = vec![];
+        let mut now = t(9, 54, 22);
+        while now <= t(10, 12, 0) {
+            actions.extend(s.tick(&c, now).into_iter().filter(|a| !matches!(a, Action::WarnEnd { .. })));
+            now += Duration::seconds(1);
+        }
+        assert_eq!(actions, vec![Action::End { start: t(9, 54, 21), end: t(10, 4, 21), early: false }]);
+        // and the countdown goes straight to 1:00, not to the covered 10:00 break
+        assert_eq!(s.next_break(&c, t(9, 56, 0)).unwrap().0, t(13, 0, 0));
+    }
+
+    #[test]
+    fn teamlogger_already_on_break_is_left_alone() {
+        let c = cfg();
+        let mut s = Scheduler::new(true);
+        let d = |h, m| at(2026, 11, 25, h, m);
+        s.tl_on_break = true; // the user pressed Take a break in TeamLogger itself
+        assert_eq!(s.tick(&c, d(11, 30)), vec![Action::AlreadyOnBreak { start: d(11, 30), end: d(11, 40) }]);
+        assert!(s.active.is_none(), "nothing to resume later: ZenMetrics didn't start it");
+        s.tl_on_break = false;
+        assert!(s.tick(&c, d(11, 31)).is_empty(), "and it doesn't start afterwards either");
+    }
+
+    #[test]
+    fn next_break_can_be_skipped_during_a_break() {
+        let c = cfg();
+        let dir = tempfile::tempdir().unwrap();
+        let log = ActivityLog::new(dir.path().to_path_buf());
+        let mut s = Scheduler::new(true);
+        let d = |h, m| at(2026, 11, 25, h, m);
+        s.begin_manual(&c, d(10, 0), 15);
+        let st = s.status(&c, &log, d(10, 5));
+        assert_eq!((st.mode, st.can_skip, st.next.map(|n| n.0)), ("break", true, Some(ts(d(11, 30)))));
+        assert_eq!(s.skip_next(&c, d(10, 5)).unwrap().0, d(11, 30));
+    }
+
     #[test]
     fn tick_warns_begins_and_ends() {
         let mut c = cfg();
@@ -395,8 +487,8 @@ mod tests {
         let c = cfg();
         let d = |h, m| at(2026, 11, 25, h, m);
         let mut s = Scheduler::new(false);
-        assert_eq!(s.extend(15, d(10, 0)), Action::Begin { start: d(10, 0), end: d(10, 15) });
-        assert_eq!(s.extend(5, d(10, 5)), Action::Extended { start: d(10, 0), end: d(10, 20), by: 5 });
+        assert_eq!(s.extend(&c, 15, d(10, 0)).0, Action::Begin { start: d(10, 0), end: d(10, 15) });
+        assert_eq!(s.extend(&c, 5, d(10, 5)).0, Action::Extended { start: d(10, 0), end: d(10, 20), by: 5 });
         let acts = s.tick(&c, d(10, 16));
         assert!(!acts.iter().any(|a| matches!(a, Action::End { .. })), "extended break keeps going");
         assert_eq!(acts, vec![Action::WarnEnd { end: d(10, 20), minutes: 5 }], "warning follows the new end");
@@ -421,7 +513,7 @@ mod tests {
         // breaks start on whole seconds so all of the above holds for "Take a break now" too
         let mut s = Scheduler::new(true);
         let start = at(2026, 11, 25, 9, 0) + Duration::milliseconds(437);
-        s.extend(10, start);
+        s.extend(&cfg(), 10, start);
         assert_eq!(s.active, Some((at(2026, 11, 25, 9, 0), at(2026, 11, 25, 9, 10))));
     }
 

@@ -1,6 +1,6 @@
 // App shell: header (theme · Today/Stats · settings · menu), views, 1-second tick.
 import fontUrl from "../../fonts/GoogleSansFlex[ROND,opsz,slnt,wdth,wght].ttf?url";
-import { api, inTauri } from "./api.ts";
+import { api, inTauri, onConnectionEvent } from "./api.ts";
 import { app } from "./app.ts";
 import { breakEditor, breakNowDialog, openSettings, showLog } from "./dialogs.ts";
 import { errorToast, h, iconButton } from "./dom.ts";
@@ -113,7 +113,7 @@ async function tick() {
     today.tick(app.status);
     const s = new Date().getSeconds();
     if (!document.hidden && s % 5 === 0) await today.refresh();
-    if (s % 15 === 0) checkConnection();
+    if (s % 5 === 0) app.checkConnection();
     if (!document.hidden && s === 0 && current === "stats") await stats.refresh();
   } catch (e) {
     console.error(e);
@@ -122,9 +122,6 @@ async function tick() {
   }
 }
 
-function checkConnection() {
-  api.teamlogger_status().then((st) => today.setConnected(st.connected)).catch(() => {});
-}
 
 // First run: the setup screen covers the window until it's finished.
 if (!app.cfg.onboarded) await runSetup(document.body);
@@ -136,5 +133,7 @@ try {
 } catch (e) {
   errorToast(e);
 }
-checkConnection();
+app.onConnection(() => today.setConnected(app.connected, app.connecting, app.tlState));
+onConnectionEvent((ok) => app.setConnected(ok)).catch(console.error);
+app.checkConnection();
 tick();

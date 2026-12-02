@@ -104,6 +104,7 @@ export function mockApi(): Api {
 
   // insights: sample answers for the browser preview (the desktop app calculates real ones)
   const hidden = new Set<string>();
+  let demoConnected = false;
   const yesterday = dayKey(addDays(new Date(), -1));
   const QUESTIONS = [
     { id: "week", label: "This week vs last", text: "How does this week compare to last?" },
@@ -221,9 +222,14 @@ export function mockApi(): Api {
     teamlogger_status: async () => ({
       os: /Mac/.test(navigator.platform) ? "macos" : /Win/.test(navigator.platform) ? "windows" : "linux",
       install: cfg.teamlogger_path ? { path: cfg.teamlogger_path, how: "chosen" } : null,
-      connected: false, port: cfg.port, state: "unknown", total: null,
+      connected: demoConnected, port: cfg.port, state: demoConnected ? "working" : "unknown", total: null,
     }),
-    connect_teamlogger: async () => { throw "Connecting needs the desktop app — this is the browser preview."; },
+    // the preview pretends to connect (the real one restarts TeamLogger)
+    connect_teamlogger: async () => {
+      await new Promise((r) => setTimeout(r, 3000));
+      demoConnected = true;
+      return "TeamLogger is connected (preview)";
+    },
     break_now: async () => { throw "Breaks need the desktop app — this is the browser preview."; },
     resume_now: async () => { throw "Breaks need the desktop app — this is the browser preview."; },
     extend_break: async () => { throw "Breaks need the desktop app — this is the browser preview."; },

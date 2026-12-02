@@ -1,6 +1,6 @@
 // Shared state and actions used by the views.
 import { api, type Config, type Status, type Break } from "./api.ts";
-import { errorToast, toast, confirmDialog } from "./dom.ts";
+import { errorToast, toast, confirmDialog, h, sheet, type Sheet } from "./dom.ts";
 import { fmtRangeHM, fmtTs, plural } from "./fmt.ts";
 
 type Listener = () => void;
@@ -125,13 +125,65 @@ class AppState {
     }
   }
 
-  async connect() {
-    const ok = await confirmDialog(
-      "Connect TeamLogger?",
-      "TeamLogger restarts once so this app can press its buttons. Its timer pauses for a few seconds.",
-      "Connect",
+  // ------------------------------------------------ TeamLogger connection
+  /** null until the first check. */
+  connected: boolean | null = null;
+  connecting = false;
+  /** What TeamLogger itself is doing, while connected: "working" | "break" | "meeting" | … */
+  tlState = "unknown";
+  private connListeners: Listener[] = [];
+  private notConnectedSheet: Sheet | null = null;
+
+  onConnection(fn: Listener) { this.connListeners.push(fn); }
+
+  async checkConnection() {
+    try {
+      const st = await api.teamlogger_status();
+      this.tlState = st.state ?? "unknown";
+      this.setConnected(st.connected);
+    } catch { /* checked again in a few seconds */ }
+  }
+
+  /** From the regular check or the core's event. Losing the connection shows a pop-up. */
+  setConnected(ok: boolean) {
+    const was = this.connected;
+    this.connected = ok;
+    this.connListeners.forEach((f) => f());
+    if (ok) {
+      this.notConnectedSheet?.close();
+    } else if (was !== false && !this.connecting && this.cfg.onboarded) {
+      this.showNotConnected();
+    }
+  }
+
+  private showNotConnected() {
+    if (this.notConnectedSheet) return;
+    const s = sheet({ onClose: () => (this.notConnectedSheet = null) });
+    this.notConnectedSheet = s;
+    s.body.append(
+      h("h2", { class: "dialog-title" }, "TeamLogger isn't connected"),
+      h("div", { class: "sub" },
+        "ZenMetrics can't take or end your breaks in TeamLogger until it's connected. " +
+        "Connecting restarts TeamLogger once — its timer pauses for a few seconds."),
+      h("div", { class: "row" },
+        h("button", { class: "btn primary", style: "flex:1", on: { click: () => { s.close(); this.connect(); } } }, "Connect now"),
+        h("button", { class: "btn soft", on: { click: s.close } }, "Not now")),
     );
-    if (ok) await this.connectNow();
+  }
+
+  /** One click: you agreed to the restart in setup, so no second confirmation. */
+  async connect() {
+    if (this.connecting) return;
+    if (!this.cfg.control_consent) {
+      const ok = await confirmDialog(
+        "Connect TeamLogger?",
+        "TeamLogger restarts once so this app can press its buttons. Its timer pauses for a few seconds.",
+        "Connect",
+      );
+      if (!ok) return;
+      this.setConfig(await api.update_config({ control_consent: true }));
+    }
+    await this.connectNow();
   }
 
   async breakNow(minutes: number) {
@@ -170,13 +222,17 @@ class AppState {
       toast("Allow this app to restart TeamLogger first (setup step 3 / Settings)");
       return false;
     }
-    toast("Connecting TeamLogger — it restarts once, this can take up to a minute…");
+    this.connecting = true;
+    this.connListeners.forEach((f) => f());
     try {
       toast(await api.connect_teamlogger());
       return true;
     } catch (e) {
       errorToast(e);
       return false;
+    } finally {
+      this.connecting = false;
+      await this.checkConnection(); // update the button straight away, not in 5 s
     }
   }
 }

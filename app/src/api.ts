@@ -151,3 +151,10 @@ async function tauriApi(): Promise<Api> {
 }
 
 export const api: Api = inTauri ? await tauriApi() : (await import("./mock.ts")).mockApi();
+
+/** The core says TeamLogger was connected or lost (it checks every 5 s). */
+export async function onConnectionEvent(cb: (connected: boolean) => void) {
+  if (!inTauri) return;
+  const { listen } = await import("@tauri-apps/api/event");
+  await listen<boolean>("teamlogger-connection", (e) => cb(e.payload));
+}

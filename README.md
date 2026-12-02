@@ -70,22 +70,22 @@ No AI and nothing sent anywhere: it's all calculated from your own data, on your
 
 ### 1. Download
 
-Latest version: **[v0.3.0](https://github.com/vyaca-corp/zenmetrics/releases/latest)**. Click the file for your system:
+Latest version: **[v0.3.1](https://github.com/vyaca-corp/zenmetrics/releases/latest)**. Click the file for your system:
 
 | System | Download | Size |
 |---|---|---|
-| **Windows 10 / 11** | **[ZenMetrics_0.3.0_x64-setup.exe](https://github.com/vyaca-corp/zenmetrics/releases/download/v0.3.0/ZenMetrics_0.3.0_x64-setup.exe)** &nbsp;·&nbsp; or [.msi](https://github.com/vyaca-corp/zenmetrics/releases/download/v0.3.0/ZenMetrics_0.3.0_x64_en-US.msi) | 4 MB |
-| **macOS** (Apple Silicon + Intel) | **[ZenMetrics_0.3.0_universal.dmg](https://github.com/vyaca-corp/zenmetrics/releases/download/v0.3.0/ZenMetrics_0.3.0_universal.dmg)** | 12 MB |
-| **Ubuntu / Debian / Mint** | **[ZenMetrics_0.3.0_amd64.deb](https://github.com/vyaca-corp/zenmetrics/releases/download/v0.3.0/ZenMetrics_0.3.0_amd64.deb)** | 8 MB |
-| **Fedora / openSUSE** | **[ZenMetrics-0.3.0-1.x86_64.rpm](https://github.com/vyaca-corp/zenmetrics/releases/download/v0.3.0/ZenMetrics-0.3.0-1.x86_64.rpm)** | 8 MB |
-| **Any Linux** | **[ZenMetrics_0.3.0_amd64.AppImage](https://github.com/vyaca-corp/zenmetrics/releases/download/v0.3.0/ZenMetrics_0.3.0_amd64.AppImage)** | 82 MB |
+| **Windows 10 / 11** | **[ZenMetrics_0.3.1_x64-setup.exe](https://github.com/vyaca-corp/zenmetrics/releases/download/v0.3.1/ZenMetrics_0.3.1_x64-setup.exe)** &nbsp;·&nbsp; or [.msi](https://github.com/vyaca-corp/zenmetrics/releases/download/v0.3.1/ZenMetrics_0.3.1_x64_en-US.msi) | 4 MB |
+| **macOS** (Apple Silicon + Intel) | **[ZenMetrics_0.3.1_universal.dmg](https://github.com/vyaca-corp/zenmetrics/releases/download/v0.3.1/ZenMetrics_0.3.1_universal.dmg)** | 12 MB |
+| **Ubuntu / Debian / Mint** | **[ZenMetrics_0.3.1_amd64.deb](https://github.com/vyaca-corp/zenmetrics/releases/download/v0.3.1/ZenMetrics_0.3.1_amd64.deb)** | 8 MB |
+| **Fedora / openSUSE** | **[ZenMetrics-0.3.1-1.x86_64.rpm](https://github.com/vyaca-corp/zenmetrics/releases/download/v0.3.1/ZenMetrics-0.3.1-1.x86_64.rpm)** | 8 MB |
+| **Any Linux** | **[ZenMetrics_0.3.1_amd64.AppImage](https://github.com/vyaca-corp/zenmetrics/releases/download/v0.3.1/ZenMetrics_0.3.1_amd64.AppImage)** | 82 MB |
 
 ### 2. Install
 
 <details open>
 <summary><b>Windows</b></summary>
 
-1. Open **`ZenMetrics_0.3.0_x64-setup.exe`** from your Downloads folder.
+1. Open **`ZenMetrics_0.3.1_x64-setup.exe`** from your Downloads folder.
 2. If Windows says *"Windows protected your PC"*, click **More info → Run anyway**. The installer
    isn't code-signed yet.
 3. Click through the installer, then open **ZenMetrics** from the Start menu.
@@ -97,7 +97,7 @@ drag it out to keep it visible.
 <details>
 <summary><b>macOS</b></summary>
 
-1. Open **`ZenMetrics_0.3.0_universal.dmg`** and drag **ZenMetrics** into **Applications**.
+1. Open **`ZenMetrics_0.3.1_universal.dmg`** and drag **ZenMetrics** into **Applications**.
 2. The first time, open **Applications**, **right-click (Control-click) ZenMetrics → Open → Open**.
    macOS asks this once because the app isn't notarized yet.
    If it still won't open: **System Settings → Privacy & Security → Open Anyway**.
@@ -113,13 +113,13 @@ Download the file, then run this in a terminal:
 
 ```bash
 cd ~/Downloads
-sudo apt install ./ZenMetrics_0.3.0_amd64.deb
+sudo apt install ./ZenMetrics_0.3.1_amd64.deb
 ```
 
 Or download and install in one step:
 
 ```bash
-wget -O /tmp/zenmetrics.deb https://github.com/vyaca-corp/zenmetrics/releases/download/v0.3.0/ZenMetrics_0.3.0_amd64.deb && sudo apt install /tmp/zenmetrics.deb
+wget -O /tmp/zenmetrics.deb https://github.com/vyaca-corp/zenmetrics/releases/download/v0.3.1/ZenMetrics_0.3.1_amd64.deb && sudo apt install /tmp/zenmetrics.deb
 ```
 
 Open **ZenMetrics** from your app menu. The countdown appears in the **top bar**. On GNOME this needs
@@ -131,7 +131,7 @@ the AppIndicator extension, which Ubuntu already includes.
 
 ```bash
 cd ~/Downloads
-sudo dnf install ./ZenMetrics-0.3.0-1.x86_64.rpm      # openSUSE: sudo zypper install ./ZenMetrics-0.3.0-1.x86_64.rpm
+sudo dnf install ./ZenMetrics-0.3.1-1.x86_64.rpm      # openSUSE: sudo zypper install ./ZenMetrics-0.3.1-1.x86_64.rpm
 ```
 
 On GNOME, install the **"AppIndicator and KStatusNotifierItem Support"** extension to see the countdown in the top bar.
@@ -144,8 +144,8 @@ No install needed. Make it executable, then run it:
 
 ```bash
 cd ~/Downloads
-chmod +x ZenMetrics_0.3.0_amd64.AppImage
-./ZenMetrics_0.3.0_amd64.AppImage
+chmod +x ZenMetrics_0.3.1_amd64.AppImage
+./ZenMetrics_0.3.1_amd64.AppImage
 ```
 </details>
 

@@ -170,6 +170,16 @@ pub fn perform(app: &AppHandle, action: Action) {
                 p.break_extended(&pc, start, end);
             }
         }
+        Action::AlreadyOnBreak { start, end } => {
+            st.add_log(format!(
+                "TeamLogger was already on a break at {} — counted as taken; nothing clicked",
+                fmt12(start.time())
+            ));
+            notify(app, "You're already on a break", &format!(
+                "Counted as your {} break. ZenMetrics won't end a break it didn't start.",
+                fmt_range(start.time(), end.time())
+            ));
+        }
         Action::Missed { start } => {
             st.add_log(format!("Missed break at {} (computer asleep?)", fmt12(start.time())));
         }
@@ -185,10 +195,11 @@ pub fn break_now(app: &AppHandle, minutes: u32) -> Result<(), String> {
         if s.active.is_some() {
             return Err("You're already on a break".into());
         }
-        let n = now();
-        s.begin_break(n, n + chrono::Duration::minutes(minutes as i64))
+        let cfg = st.cfg.lock().unwrap().clone();
+        s.begin_manual(&cfg, now(), minutes)
     };
-    perform(app, action);
+    perform(app, action.0);
+    tell_covered(app, &action.1);
     Ok(())
 }
 
@@ -199,8 +210,22 @@ pub fn resume_now(app: &AppHandle) -> Result<(), String> {
 }
 
 pub fn extend(app: &AppHandle, minutes: u32) {
-    let action = app.state::<AppState>().sched.lock().unwrap().extend(minutes, now());
+    let st = app.state::<AppState>();
+    let cfg = st.cfg.lock().unwrap().clone();
+    let (action, covered) = st.sched.lock().unwrap().extend(&cfg, minutes, now());
     perform(app, action);
+    tell_covered(app, &covered);
+}
+
+/// A break taken by hand that overlaps planned ones: they count as taken.
+fn tell_covered(app: &AppHandle, covered: &[NaiveDateTime]) {
+    if covered.is_empty() {
+        return;
+    }
+    let times: Vec<String> = covered.iter().map(|s| fmt12(s.time())).collect();
+    let list = times.join(" and ");
+    app.state::<AppState>().add_log(format!("This break counts as the {list} break — it won't start again."));
+    notify(app, &format!("Counts as your {list} break"), "The planned break won't start again after this one.");
 }
 
 /// A button pressed on the phone.
@@ -240,9 +265,14 @@ pub fn start(app: AppHandle) {
         let st = app.state::<AppState>();
         if !st.busy.load(Ordering::SeqCst) {
             let n = now();
+            let tl_on_break = {
+                let live = st.live.lock().unwrap();
+                live.connected && live.state == "break"
+            };
             let (actions, pc, active, outcomes) = {
                 let cfg = st.cfg.lock().unwrap();
                 let mut s = st.sched.lock().unwrap();
+                s.tl_on_break = tl_on_break;
                 let a = s.tick(&cfg, n);
                 (a, cfg.phone.clone(), s.active, crate::history::snapshot(&s, &cfg, n.date()))
             };

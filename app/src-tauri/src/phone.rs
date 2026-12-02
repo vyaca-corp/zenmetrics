@@ -44,9 +44,15 @@ enum Job {
     Delete { url: String },
 }
 
-fn run_job(job: &Job) -> Result<(), String> {
+/// Sends with kept-alive connections (no new TLS handshake per message).
+struct Senders {
+    v4: ureq::Agent,
+    any: ureq::Agent,
+}
+
+fn run_job(senders: &Senders, job: &Job) -> Result<(), String> {
     for v4 in [true, false] {
-        let a = agent(v4, Some(Duration::from_secs(15)));
+        let a = if v4 { &senders.v4 } else { &senders.any };
         let r = match job {
             Job::Post { server, body } => a
                 .post(format!("{}/", server.trim_end_matches('/')))
@@ -94,8 +100,12 @@ impl Phone {
     pub fn new(log: impl Fn(String) + Send + 'static) -> Self {
         let (tx, rx) = mpsc::channel::<Job>();
         std::thread::spawn(move || {
+            let senders = Senders {
+                v4: agent(true, Some(Duration::from_secs(15))),
+                any: agent(false, Some(Duration::from_secs(15))),
+            };
             for job in rx {
-                if let Err(e) = run_job(&job) {
+                if let Err(e) = run_job(&senders, &job) {
                     log(format!("Phone: {e}"));
                 }
             }
@@ -143,6 +153,8 @@ impl Phone {
     }
 
     pub fn break_started(&self, pc: &PhoneCfg, s: NaiveDateTime, e: NaiveDateTime) {
+        // an earlier break's alarm repeats must not ring during this one
+        self.cancel_scheduled(pc);
         self.delete(pc, &format!("{}-soon", base(s)));
         {
             let mut i = self.inner.lock().unwrap();
@@ -158,10 +170,11 @@ impl Phone {
         let seq = {
             let mut i = self.inner.lock().unwrap();
             let Some(seq) = i.live_seq.clone() else { return };
-            // same numbers as the window and tray: 10:40 left → "10 min left"
+            // whole minutes, rounded up: 9:40 left → "10 min left", so a 10-minute
+            // break doesn't flip from 10 to 9 a few seconds after it starts
             let now = chrono::Local::now().timestamp_millis() as f64 / 1000.0;
             let secs = crate::schedule::secs_left(ts(e), now);
-            let mins = secs / 60;
+            let mins = (secs + 59) / 60;
             let total = (e - s).num_minutes();
             let step = if total <= 60 { 1 } else { 5 };
             if !first && (Some(mins) == i.last_live_min || (mins % step != 0 && mins > 1)) {
@@ -171,7 +184,7 @@ impl Phone {
             (seq, mins)
         };
         let (seq, mins) = seq;
-        let title = if mins > 0 { format!("On break · {mins} min left") } else { "On break · under a minute left".into() };
+        let title = if mins > 0 { format!("On break · {mins} min left") } else { "Break is ending".into() };
         let actions = vec![button(pc, "+5 min", "extend:5", false), button(pc, "+10 min", "extend:10", false),
                            button(pc, "Resume now", "resume", true)];
         self.publish(pc, &seq, &title, &format!("Back to work at {}", fmt12(e.time())),

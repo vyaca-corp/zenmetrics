@@ -396,12 +396,18 @@ pub async fn connect_teamlogger(app: tauri::AppHandle) -> Res<String> {
     let install = crate::teamlogger::find(chosen.as_deref())
         .ok_or("TeamLogger wasn't found — choose it in Settings → General")?;
     let app2 = app.clone();
+    let state = app.state::<AppState>();
+    if state.connecting.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return Err("Already connecting — one moment".into());
+    }
     let res = tauri::async_runtime::spawn_blocking(move || {
         let log = |m: String| app2.state::<AppState>().add_log(m);
         crate::launch::connect(&install.path, port, consent, &log)
     })
     .await
-    .map_err(|e| e.to_string())?;
+    .map_err(|e| e.to_string());
+    state.connecting.store(false, std::sync::atomic::Ordering::SeqCst);
+    let res = res?;
     app.state::<AppState>().add_log(match &res {
         Ok(m) => m.clone(),
         Err(e) => format!("Connect failed: {e}"),
